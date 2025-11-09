@@ -1,0 +1,78 @@
+{% extends "base.html" %}
+
+{% block title %}Attendance Sessions{% endblock %}
+
+{% block content %}
+<div class="row mb-4">
+    <div class="col-12 d-flex justify-content-between align-items-center">
+        <h2><i class="fas fa-calendar me-2"></i>Attendance Sessions</h2>
+        <a href="{{ url_for('teacher.create_session') }}" class="btn btn-primary">
+            <i class="fas fa-plus me-2"></i>Create New Session
+        </a>
+    </div>
+</div>
+
+{% if sessions %}
+<div class="row">
+    <div class="col-12">
+        <div class="card shadow">
+            <div class="card-body">
+                <div class="table-responsive">
+                    <table class="table table-hover">
+                        <thead>
+                            <tr>
+                                <th>Name</th>
+                                <th>Date</th>
+                                <th>Description</th>
+                                <th>Records</th>
+                                <th>Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for session in sessions %}
+                            <tr>
+                                <td><strong>{{ session.name }}</strong></td>
+                                <td>{{ session.session_date }}</td>
+                                <td>{{ session.description or '-' }}</td>
+                                <td>
+                                    <span class="badge bg-info">{{ session.records.count() }}</span>
+                                </td>
+                                <td>
+                                    <a href="{{ url_for('teacher.session_detail', session_id=session.id) }}" 
+                                       class="btn btn-sm btn-primary">
+                                        <i class="fas fa-eye"></i> View
+                                    </a>
+                                    {% if session.image_path %}
+                                    <a href="{{ url_for('teacher.export_session', session_id=session.id) }}" 
+                                       class="btn btn-sm btn-success">
+                                        <i class="fas fa-download"></i> Export
+                                    </a>
+                                    {% endif %}
+                                </td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% else %}
+<div class="row">
+    <div class="col-12">
+        <div class="card shadow">
+            <div class="card-body text-center py-5">
+                <i class="fas fa-calendar fa-3x text-muted mb-3"></i>
+                <h5>No Sessions Yet</h5>
+                <p class="text-muted">Create your first attendance session to get started.</p>
+                <a href="{{ url_for('teacher.create_session') }}" class="btn btn-primary">
+                    <i class="fas fa-plus me-2"></i>Create Session
+                </a>
+            </div>
+        </div>
+    </div>
+</div>
+{% endif %}
+{% endblock %}
+

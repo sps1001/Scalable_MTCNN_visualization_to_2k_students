@@ -1,0 +1,158 @@
+{% extends "base.html" %}
+
+{% block title %}Feedback - Attendance Issues{% endblock %}
+
+{% block content %}
+<div class="row mb-4">
+    <div class="col-12">
+        <h2><i class="fas fa-comment-dots me-2"></i>Attendance Feedback</h2>
+        <p class="text-muted">If you believe you were incorrectly marked as absent, please submit feedback to your instructor.</p>
+    </div>
+</div>
+
+<div class="row">
+    <div class="col-lg-8">
+        <div class="card shadow">
+            <div class="card-header bg-primary text-white">
+                <h5 class="mb-0"><i class="fas fa-paper-plane me-2"></i>Submit Feedback</h5>
+            </div>
+            <div class="card-body">
+                {% if absent_sessions %}
+                <form id="feedbackForm">
+                    <div class="mb-3">
+                        <label for="session_id" class="form-label">Select Session</label>
+                        <select class="form-select" id="session_id" name="session_id" required>
+                            <option value="">-- Select a session where you were marked absent --</option>
+                            {% for session in absent_sessions %}
+                            <option value="{{ session.id }}">{{ session.name }} - {{ session.session_date }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    
+                    <div class="mb-3">
+                        <label for="message" class="form-label">Your Message</label>
+                        <textarea class="form-control" id="message" name="message" rows="5" 
+                                  placeholder="Please explain why you believe you were present in this class..." required></textarea>
+                        <div class="form-text">
+                            Be specific about why you believe you were present. Include any relevant details.
+                        </div>
+                    </div>
+                    
+                    <button type="submit" class="btn btn-primary" id="submitBtn">
+                        <i class="fas fa-paper-plane me-2"></i>Submit Feedback
+                    </button>
+                </form>
+                {% else %}
+                <div class="alert alert-info">
+                    <i class="fas fa-info-circle me-2"></i>You don't have any absent records to submit feedback for.
+                </div>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+    
+    <div class="col-lg-4">
+        <div class="card shadow">
+            <div class="card-header bg-info text-white">
+                <h5 class="mb-0"><i class="fas fa-history me-2"></i>Your Feedback History</h5>
+            </div>
+            <div class="card-body">
+                {% if feedbacks %}
+                <div class="list-group">
+                    {% for feedback in feedbacks %}
+                    <div class="list-group-item">
+                        <h6 class="mb-1">{{ feedback.session.name }}</h6>
+                        <p class="mb-1 small">{{ feedback.message[:100] }}{% if feedback.message|length > 100 %}...{% endif %}</p>
+                        <small class="text-muted">{{ feedback.created_at.strftime('%Y-%m-%d %H:%M') }}</small>
+                        <div class="mt-2">
+                            {% if feedback.status == 'pending' %}
+                            <span class="badge bg-warning">Pending</span>
+                            {% elif feedback.status == 'approved' %}
+                            <span class="badge bg-success">Approved</span>
+                            {% elif feedback.status == 'rejected' %}
+                            <span class="badge bg-danger">Rejected</span>
+                            {% endif %}
+                        </div>
+                        {% if feedback.instructor_response %}
+                        <div class="mt-2 p-2 bg-light rounded">
+                            <strong>Instructor Response:</strong>
+                            <p class="mb-0 small">{{ feedback.instructor_response }}</p>
+                        </div>
+                        {% endif %}
+                    </div>
+                    {% endfor %}
+                </div>
+                {% else %}
+                <p class="text-muted">No feedback submitted yet.</p>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Success Modal -->
+<div class="modal fade" id="successModal" tabindex="-1">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header bg-success text-white">
+                <h5 class="modal-title"><i class="fas fa-check-circle me-2"></i>Success</h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <p id="successMessage"></p>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal" onclick="location.reload();">Close</button>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+document.getElementById('feedbackForm')?.addEventListener('submit', function(e) {
+    e.preventDefault();
+    
+    const sessionId = document.getElementById('session_id').value;
+    const message = document.getElementById('message').value.trim();
+    
+    if (!sessionId || !message) {
+        alert('Please fill in all fields');
+        return;
+    }
+    
+    const submitBtn = document.getElementById('submitBtn');
+    submitBtn.disabled = true;
+    submitBtn.innerHTML = '<i class="fas fa-spinner fa-spin me-2"></i>Submitting...';
+    
+    fetch('{{ url_for("student.submit_feedback") }}', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({
+            session_id: parseInt(sessionId),
+            message: message
+        })
+    })
+    .then(response => response.json())
+    .then(data => {
+        if (data.success) {
+            document.getElementById('successMessage').textContent = data.message;
+            new bootstrap.Modal(document.getElementById('successModal')).show();
+            document.getElementById('feedbackForm').reset();
+        } else {
+            alert('Error: ' + data.message);
+            submitBtn.disabled = false;
+            submitBtn.innerHTML = '<i class="fas fa-paper-plane me-2"></i>Submit Feedback';
+        }
+    })
+    .catch(error => {
+        console.error('Error:', error);
+        alert('An error occurred while submitting feedback.');
+        submitBtn.disabled = false;
+        submitBtn.innerHTML = '<i class="fas fa-paper-plane me-2"></i>Submit Feedback';
+    });
+});
+</script>
+{% endblock %}
+

@@ -1,0 +1,128 @@
+{% extends "base.html" %}
+
+{% block title %}Manage Students{% endblock %}
+
+{% block content %}
+<div class="row mb-4">
+    <div class="col-12 d-flex justify-content-between align-items-center">
+        <h2><i class="fas fa-users me-2"></i>Manage Students</h2>
+        <div>
+            <form method="POST" action="{{ url_for('teacher.sync_student_users') }}" class="d-inline me-2">
+                <button type="submit" class="btn btn-success" onclick="return confirm('This will create login accounts for all students. Continue?')">
+                    <i class="fas fa-sync me-2"></i>Sync Student Logins
+                </button>
+            </form>
+            <a href="{{ url_for('teacher.create_student') }}" class="btn btn-primary">
+                <i class="fas fa-user-plus me-2"></i>Add Student
+            </a>
+        </div>
+    </div>
+</div>
+
+{% if students %}
+<div class="row">
+    <div class="col-12">
+        <div class="card shadow">
+            <div class="card-body">
+                <div class="table-responsive">
+                    <table class="table table-hover">
+                        <thead>
+                            <tr>
+                                <th>Name</th>
+                                <th>Login Info</th>
+                                <th>Embeddings</th>
+                                <th>Status</th>
+                                <th>Created</th>
+                                <th>Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for student in students %}
+                            <tr>
+                                <td><strong>{{ student.name }}</strong></td>
+                                <td>
+                                    {% set username = student.name.lower().replace(' ', '_') %}
+                                    <small class="text-muted">
+                                        <strong>Username:</strong> {{ username }}<br>
+                                        <strong>Password:</strong> student123
+                                    </small>
+                                </td>
+                                <td>
+                                    <span class="badge bg-info">{{ student.embeddings.count() }}</span>
+                                </td>
+                                <td>
+                                    {% if student.is_active %}
+                                    <span class="badge bg-success">Active</span>
+                                    {% else %}
+                                    <span class="badge bg-secondary">Inactive</span>
+                                    {% endif %}
+                                </td>
+                                <td>{{ student.created_at.strftime('%Y-%m-%d') }}</td>
+                                <td>
+                                    <button class="btn btn-sm btn-warning" 
+                                            onclick="refreshEmbeddings({{ student.id }})">
+                                        <i class="fas fa-sync me-1"></i>Refresh Embeddings
+                                    </button>
+                                    <form method="POST" 
+                                          action="{{ url_for('teacher.delete_student', student_id=student.id) }}" 
+                                          class="d-inline"
+                                          onsubmit="return confirm('Are you sure you want to delete {{ student.name }}?')">
+                                        <button type="submit" class="btn btn-sm btn-danger">
+                                            <i class="fas fa-trash"></i>
+                                        </button>
+                                    </form>
+                                </td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% else %}
+<div class="row">
+    <div class="col-12">
+        <div class="card shadow">
+            <div class="card-body text-center py-5">
+                <i class="fas fa-users fa-3x text-muted mb-3"></i>
+                <h5>No Students Yet</h5>
+                <p class="text-muted">Add students to start marking attendance.</p>
+                <a href="{{ url_for('teacher.create_student') }}" class="btn btn-primary">
+                    <i class="fas fa-user-plus me-2"></i>Add Student
+                </a>
+            </div>
+        </div>
+    </div>
+</div>
+{% endif %}
+{% endblock %}
+
+{% block scripts %}
+<script>
+function refreshEmbeddings(studentId) {
+    if (!confirm('This will refresh embeddings from class_dataset. Continue?')) {
+        return;
+    }
+    
+    fetch(`{{ url_for('teacher.refresh_embeddings', student_id=0) }}`.replace('0', studentId), {
+        method: 'POST'
+    })
+    .then(response => response.json())
+    .then(data => {
+        if (data.success) {
+            alert(data.message);
+            location.reload();
+        } else {
+            alert('Error: ' + data.message);
+        }
+    })
+    .catch(error => {
+        console.error('Error:', error);
+        alert('An error occurred');
+    });
+}
+</script>
+{% endblock %}
+

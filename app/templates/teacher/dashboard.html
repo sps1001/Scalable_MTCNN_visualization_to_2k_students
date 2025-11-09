@@ -1,0 +1,140 @@
+{% extends "base.html" %}
+
+{% block title %}Teacher Dashboard{% endblock %}
+
+{% block extra_css %}
+<style>
+    .dashboard-header {
+        background: var(--gradient-primary);
+        color: #ffffff;
+        padding: 2rem;
+        border-radius: 20px;
+        margin-bottom: 2rem;
+        box-shadow: var(--shadow-medium);
+    }
+    
+    .welcome-text {
+        font-size: 1.2rem;
+        opacity: 0.95;
+    }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="fade-in">
+    <div class="dashboard-header">
+        <h1 class="mb-2"><i class="fas fa-chalkboard-teacher me-2"></i>Teacher Dashboard</h1>
+        <p class="welcome-text mb-0">Welcome back, <strong>{{ current_user.username }}</strong>! 👋</p>
+    </div>
+
+    <div class="row mb-4">
+        <div class="col-md-4 mb-4">
+            <div class="stats-card">
+                <div class="stats-icon"><i class="fas fa-calendar-alt"></i></div>
+                <div class="stats-label">Total Sessions</div>
+                <div class="stats-number">{{ total_sessions }}</div>
+            </div>
+        </div>
+        <div class="col-md-4 mb-4">
+            <div class="stats-card success">
+                <div class="stats-icon"><i class="fas fa-users"></i></div>
+                <div class="stats-label">Total Students</div>
+                <div class="stats-number">{{ total_students }}</div>
+            </div>
+        </div>
+        <div class="col-md-4 mb-4">
+            <div class="stats-card info">
+                <div class="stats-icon"><i class="fas fa-check-circle"></i></div>
+                <div class="stats-label">Total Records</div>
+                <div class="stats-number">{{ total_records }}</div>
+            </div>
+        </div>
+    </div>
+
+    <div class="row mb-4">
+        <div class="col-12">
+            <div class="card">
+                <div class="card-header">
+                    <h5 class="mb-0"><i class="fas fa-bolt me-2"></i>Quick Actions</h5>
+                </div>
+                <div class="card-body">
+                    <div class="row">
+                        <div class="col-md-3 mb-3">
+                            <a href="{{ url_for('teacher.create_session') }}" class="btn btn-primary btn-lg w-100">
+                                <i class="fas fa-plus me-2"></i>Create Session
+                            </a>
+                        </div>
+                        <div class="col-md-3 mb-3">
+                            <a href="{{ url_for('teacher.sessions') }}" class="btn btn-success btn-lg w-100">
+                                <i class="fas fa-calendar me-2"></i>View Sessions
+                            </a>
+                        </div>
+                        <div class="col-md-3 mb-3">
+                            <a href="{{ url_for('teacher.students') }}" class="btn btn-primary btn-lg w-100">
+                                <i class="fas fa-users me-2"></i>Manage Students
+                            </a>
+                        </div>
+                        <div class="col-md-3 mb-3">
+                            <a href="{{ url_for('teacher.create_student') }}" class="btn btn-success btn-lg w-100">
+                                <i class="fas fa-user-plus me-2"></i>Add Student
+                            </a>
+                        </div>
+                    </div>
+                    <div class="row mt-3">
+                        <div class="col-md-6 mb-3">
+                            <a href="{{ url_for('teacher.feedbacks') }}" class="btn btn-warning btn-lg w-100">
+                                <i class="fas fa-comments me-2"></i>View Student Feedbacks
+                            </a>
+                        </div>
+                        <div class="col-md-6 mb-3">
+                            <a href="{{ url_for('teacher.students_attendance') }}" class="btn btn-info btn-lg w-100">
+                                <i class="fas fa-chart-bar me-2"></i>Students Attendance Report
+                            </a>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    {% if recent_sessions %}
+    <div class="row">
+        <div class="col-12">
+            <div class="card">
+                <div class="card-header">
+                    <h5 class="mb-0"><i class="fas fa-history me-2"></i>Recent Sessions</h5>
+                </div>
+                <div class="card-body">
+                    <div class="table-responsive">
+                        <table class="table table-hover">
+                            <thead>
+                                <tr>
+                                    <th>Name</th>
+                                    <th>Date</th>
+                                    <th>Records</th>
+                                    <th>Actions</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {% for session in recent_sessions %}
+                                <tr>
+                                    <td><strong>{{ session.name }}</strong></td>
+                                    <td>{{ session.session_date.strftime('%B %d, %Y') if session.session_date else 'N/A' }}</td>
+                                    <td><span class="badge bg-info">{{ session.records.count() }}</span></td>
+                                    <td>
+                                        <a href="{{ url_for('teacher.session_detail', session_id=session.id) }}" class="btn btn-sm btn-primary">
+                                            <i class="fas fa-eye me-1"></i>View
+                                        </a>
+                                    </td>
+                                </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+    {% endif %}
+</div>
+{% endblock %}

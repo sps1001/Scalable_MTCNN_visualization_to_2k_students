@@ -1,0 +1,153 @@
+{% extends "base.html" %}
+
+{% block title %}Student Dashboard{% endblock %}
+
+{% block content %}
+<div class="row mb-4">
+    <div class="col-12">
+        <h2><i class="fas fa-user-graduate me-2"></i>Student Dashboard</h2>
+        <p class="text-muted">Welcome, {{ student.name }}!</p>
+    </div>
+</div>
+
+<div class="row mb-4">
+    <div class="col-md-3 mb-3">
+        <div class="card bg-primary text-white">
+            <div class="card-body">
+                <h5 class="card-title"><i class="fas fa-calendar-check me-2"></i>Total Classes</h5>
+                <h2 class="mb-0">{{ total_sessions }}</h2>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-3 mb-3">
+        <div class="card bg-success text-white">
+            <div class="card-body">
+                <h5 class="card-title"><i class="fas fa-check-circle me-2"></i>Present</h5>
+                <h2 class="mb-0">{{ total_present }}</h2>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-3 mb-3">
+        <div class="card bg-danger text-white">
+            <div class="card-body">
+                <h5 class="card-title"><i class="fas fa-times-circle me-2"></i>Absent</h5>
+                <h2 class="mb-0">{{ total_absent }}</h2>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-3 mb-3">
+        <div class="card bg-info text-white">
+            <div class="card-body">
+                <h5 class="card-title"><i class="fas fa-percentage me-2"></i>Attendance %</h5>
+                <h2 class="mb-0">
+                    {% if total_sessions > 0 %}
+                    {{ "%.1f"|format((total_present / total_sessions * 100)) }}%
+                    {% else %}
+                    0%
+                    {% endif %}
+                </h2>
+            </div>
+        </div>
+    </div>
+</div>
+
+{% if today_record %}
+<div class="row mb-4">
+    <div class="col-12">
+        <div class="alert {% if today_record.status == 'present' %}alert-success{% else %}alert-danger{% endif %}">
+            <i class="fas fa-info-circle me-2"></i>
+            <strong>Today's Attendance:</strong> 
+            {% if today_record.status == 'present' %}
+            You were marked as <strong>PRESENT</strong> for today's class.
+            {% else %}
+            You were marked as <strong>ABSENT</strong> for today's class.
+            {% endif %}
+        </div>
+    </div>
+</div>
+{% endif %}
+
+<div class="row mb-4">
+    <div class="col-12">
+        <div class="card shadow">
+            <div class="card-header">
+                <h5 class="mb-0"><i class="fas fa-bolt me-2"></i>Quick Actions</h5>
+            </div>
+            <div class="card-body">
+                <div class="row">
+                    <div class="col-md-4 mb-3">
+                        <a href="{{ url_for('student.attendance') }}" class="btn btn-primary btn-lg w-100">
+                            <i class="fas fa-list me-2"></i>View My Attendance
+                        </a>
+                    </div>
+                    <div class="col-md-4 mb-3">
+                        <a href="{{ url_for('student.feedback') }}" class="btn btn-warning btn-lg w-100">
+                            <i class="fas fa-comment-dots me-2"></i>Submit Feedback
+                            {% if pending_feedbacks > 0 %}
+                            <span class="badge bg-danger ms-2">{{ pending_feedbacks }}</span>
+                            {% endif %}
+                        </a>
+                    </div>
+                    <div class="col-md-4 mb-3">
+                        <a href="{{ url_for('student.report') }}" class="btn btn-info btn-lg w-100">
+                            <i class="fas fa-download me-2"></i>Download Report
+                        </a>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+{% if all_sessions %}
+<div class="row">
+    <div class="col-12">
+        <div class="card shadow">
+            <div class="card-header">
+                <h5 class="mb-0"><i class="fas fa-calendar-alt me-2"></i>All Sessions</h5>
+            </div>
+            <div class="card-body">
+                <div class="table-responsive">
+                    <table class="table table-hover">
+                        <thead>
+                            <tr>
+                                <th>Session Name</th>
+                                <th>Date</th>
+                                <th>Status</th>
+                                <th>Time</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for session in all_sessions %}
+                            {% set status = session_attendance.get(session.id, 'not_marked') %}
+                            <tr>
+                                <td>{{ session.name }}</td>
+                                <td>{{ session.session_date }}</td>
+                                <td>
+                                    {% if status == 'present' %}
+                                    <span class="badge bg-success">Present</span>
+                                    {% elif status == 'absent' %}
+                                    <span class="badge bg-danger">Absent</span>
+                                    {% else %}
+                                    <span class="badge bg-secondary">Not Marked</span>
+                                    {% endif %}
+                                </td>
+                                <td>
+                                    {% set record = records_by_session.get(session.id) %}
+                                    {% if record %}
+                                    {{ record.marked_at.strftime('%H:%M:%S') }}
+                                    {% else %}
+                                    N/A
+                                    {% endif %}
+                                </td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endif %}
+{% endblock %}

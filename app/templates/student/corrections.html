@@ -1,0 +1,273 @@
+{% extends "base.html" %}
+
+{% block title %}Correct Attendance - Student Portal{% endblock %}
+
+{% block extra_css %}
+<style>
+    .face-gallery {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
+        gap: 15px;
+        padding: 20px;
+    }
+    .face-thumbnail-select {
+        cursor: pointer;
+        border: 3px solid #dee2e6;
+        border-radius: 8px;
+        padding: 5px;
+        transition: all 0.3s;
+        text-align: center;
+    }
+    .face-thumbnail-select:hover {
+        border-color: #007bff;
+        transform: scale(1.05);
+        box-shadow: 0 4px 8px rgba(0,0,0,0.2);
+    }
+    .face-thumbnail-select.selected {
+        border-color: #28a745;
+        border-width: 4px;
+        background-color: #d4edda;
+    }
+    .face-thumbnail-select img {
+        width: 100%;
+        height: 120px;
+        object-fit: cover;
+        border-radius: 4px;
+    }
+    .face-label {
+        margin-top: 5px;
+        font-size: 0.85rem;
+        font-weight: 500;
+    }
+    .record-card {
+        border-left: 4px solid #007bff;
+    }
+    .record-card.corrected {
+        border-left-color: #28a745;
+    }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="row mb-4">
+    <div class="col-12">
+        <h2><i class="fas fa-edit me-2"></i>Correct My Attendance</h2>
+        <p class="text-muted">Review and correct your attendance records</p>
+    </div>
+</div>
+
+{% if records %}
+<div class="row">
+    {% for record in records %}
+    <div class="col-12 mb-4">
+        <div class="card shadow record-card {% if record.is_corrected %}corrected{% endif %}">
+            <div class="card-header d-flex justify-content-between align-items-center">
+                <div>
+                    <h5 class="mb-0">
+                        <i class="fas fa-calendar me-2"></i>{{ record.session.name }}
+                    </h5>
+                    <small class="text-muted">{{ record.session.session_date }} | {{ record.marked_at.strftime('%H:%M:%S') }}</small>
+                </div>
+                <div>
+                    {% if record.is_corrected %}
+                    <span class="badge bg-success">Corrected</span>
+                    {% else %}
+                    <span class="badge bg-warning">Needs Review</span>
+                    {% endif %}
+                </div>
+            </div>
+            <div class="card-body">
+                <div class="row">
+                    <div class="col-md-4">
+                        <h6>Current Assignment:</h6>
+                        <p class="lead">{{ record.student.name }}</p>
+                        {% if record.original_student %}
+                        <small class="text-muted">
+                            Originally predicted: <strong>{{ record.original_student.name }}</strong>
+                            {% if record.original_prediction_confidence %}
+                            ({{ "%.0f"|format(record.original_prediction_confidence * 100) }}%)
+                            {% endif %}
+                        </small>
+                        {% endif %}
+                    </div>
+                    <div class="col-md-8">
+                        {% if not record.is_corrected %}
+                        <h6>Select the correct face from this session:</h6>
+                        <p class="text-muted small mb-3">
+                            Click on your face thumbnail below, then click "Correct Attendance"
+                        </p>
+                        
+                        <div id="faceGallery_{{ record.id }}" class="face-gallery">
+                            <div class="text-center">
+                                <i class="fas fa-spinner fa-spin fa-2x"></i>
+                                <p>Loading faces...</p>
+                            </div>
+                        </div>
+                        
+                        <div class="mt-3">
+                            <button class="btn btn-primary" 
+                                    onclick="correctAttendance({{ record.id }}, {{ record.session.id }}, {{ student.id }})"
+                                    id="correctBtn_{{ record.id }}"
+                                    disabled>
+                                <i class="fas fa-check me-2"></i>Correct Attendance
+                            </button>
+                            <input type="hidden" id="selectedFace_{{ record.id }}" value="">
+                            <input type="hidden" id="selectedStudentId_{{ record.id }}" value="">
+                        </div>
+                        {% else %}
+                        <div class="alert alert-success">
+                            <i class="fas fa-check-circle me-2"></i>
+                            This record was corrected on {{ record.corrected_at.strftime('%Y-%m-%d %H:%M:%S') }}
+                            by {{ record.corrector_user.username }}
+                        </div>
+                        {% endif %}
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+    
+    <!-- Load faces for this session -->
+    <script>
+    (function() {
+        const recordId = {{ record.id }};
+        const sessionId = {{ record.session.id }};
+        
+        fetch(`{{ url_for('student.get_session_faces', session_id=0) }}`.replace('0', sessionId))
+            .then(response => response.json())
+            .then(data => {
+                const gallery = document.getElementById(`faceGallery_${recordId}`);
+                gallery.innerHTML = '';
+                
+                if (data.faces && data.faces.length > 0) {
+                    data.faces.forEach(face => {
+                        const faceDiv = document.createElement('div');
+                        faceDiv.className = 'face-thumbnail-select';
+                        faceDiv.onclick = function() {
+                            // Deselect all
+                            gallery.querySelectorAll('.face-thumbnail-select').forEach(el => {
+                                el.classList.remove('selected');
+                            });
+                            // Select this one
+                            this.classList.add('selected');
+                            document.getElementById(`selectedFace_${recordId}`).value = face.face_id;
+                            document.getElementById(`selectedStudentId_${recordId}`).value = face.predicted_student_id || '';
+                            document.getElementById(`correctBtn_${recordId}`).disabled = false;
+                        };
+                        
+                        // Get filename from image_path (handle both / and \ separators)
+                        const imageFilename = face.image_path ? 
+                            (face.image_path.includes('/') ? face.image_path.split('/').pop() : 
+                             face.image_path.includes('\\\\') ? face.image_path.split('\\\\').pop() :
+                             face.image_path.includes('\\') ? face.image_path.split('\\').pop() : 
+                             face.image_path) : face.image_path;
+                        const imageUrl = `{{ url_for('static', filename='faces/') }}${imageFilename}`;
+                        
+                        faceDiv.innerHTML = `
+                            <img src="${imageUrl}" 
+                                 alt="Face"
+                                 onerror="this.onerror=null; this.src='data:image/svg+xml,%3Csvg xmlns=\\'http://www.w3.org/2000/svg\\' width=\\'120\\' height=\\'120\\'%3E%3Crect width=\\'120\\' height=\\'120\\' fill=\\'%23ddd\\'/%3E%3Ctext x=\\'50%25\\' y=\\'50%25\\' text-anchor=\\'middle\\' dy=\\'.3em\\' fill=\\'%23999\\'%3ENo Image%3C/text%3E%3C/svg%3E';">
+                            <div class="face-label">
+                                ${face.predicted_student || 'Unknown'}
+                                ${face.confidence ? '(' + Math.round(face.confidence * 100) + '%)' : ''}
+                            </div>
+                        `;
+                        
+                        gallery.appendChild(faceDiv);
+                    });
+                } else {
+                    gallery.innerHTML = '<p class="text-muted">No faces found for this session</p>';
+                }
+            })
+            .catch(error => {
+                console.error('Error loading faces:', error);
+                document.getElementById(`faceGallery_${recordId}`).innerHTML = 
+                    '<p class="text-danger">Error loading faces</p>';
+            });
+    })();
+    </script>
+    {% endfor %}
+</div>
+{% else %}
+<div class="row">
+    <div class="col-12">
+        <div class="card shadow">
+            <div class="card-body text-center py-5">
+                <i class="fas fa-check-circle fa-3x text-success mb-3"></i>
+                <h5>All Good!</h5>
+                <p class="text-muted">You have no attendance records that need correction.</p>
+            </div>
+        </div>
+    </div>
+</div>
+{% endif %}
+{% endblock %}
+
+{% block scripts %}
+<script>
+function correctAttendance(recordId, sessionId, currentStudentId) {
+    const selectedFaceId = document.getElementById(`selectedFace_${recordId}`).value;
+    const selectedStudentId = document.getElementById(`selectedStudentId_${recordId}`).value;
+    
+    if (!selectedFaceId) {
+        alert('Please select a face first');
+        return;
+    }
+    
+    // Get the selected face data to find student
+    fetch(`{{ url_for('student.get_session_faces', session_id=0) }}`.replace('0', sessionId))
+        .then(response => response.json())
+        .then(data => {
+            const selectedFace = data.faces.find(f => f.face_id === selectedFaceId);
+            if (!selectedFace) {
+                alert('Error: Face not found');
+                return;
+            }
+            
+            // Use the predicted student ID from the face, or current student if unknown
+            const studentId = selectedFace.predicted_student_id || currentStudentId;
+            
+            if (!studentId) {
+                alert('Error: Could not determine student');
+                return;
+            }
+            
+            const btn = document.getElementById(`correctBtn_${recordId}`);
+            btn.disabled = true;
+            btn.innerHTML = '<i class="fas fa-spinner fa-spin me-2"></i>Correcting...';
+            
+            fetch('{{ url_for("student.correct_attendance") }}', {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({
+                    record_id: recordId,
+                    selected_face_id: selectedFaceId,
+                    student_id: studentId
+                })
+            })
+            .then(response => response.json())
+            .then(data => {
+                if (data.success) {
+                    alert(data.message);
+                    location.reload();
+                } else {
+                    alert('Error: ' + data.message);
+                    btn.disabled = false;
+                    btn.innerHTML = '<i class="fas fa-check me-2"></i>Correct Attendance';
+                }
+            })
+            .catch(error => {
+                console.error('Error:', error);
+                alert('An error occurred');
+                btn.disabled = false;
+                btn.innerHTML = '<i class="fas fa-check me-2"></i>Correct Attendance';
+            });
+        })
+        .catch(error => {
+            console.error('Error loading faces:', error);
+            alert('Error loading face data');
+        });
+}
+</script>
+{% endblock %}
+

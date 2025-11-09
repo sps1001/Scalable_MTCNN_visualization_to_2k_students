@@ -1,0 +1,97 @@
+{% extends "base.html" %}
+
+{% block title %}Login - Attendance System{% endblock %}
+
+{% block extra_css %}
+<style>
+    .login-container {
+        min-height: calc(100vh - 200px);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 2rem 0;
+    }
+    
+    .login-card {
+        max-width: 450px;
+        width: 100%;
+    }
+    
+    .login-header {
+        text-align: center;
+        margin-bottom: 2rem;
+    }
+    
+    .login-header h1 {
+        font-size: 2.5rem;
+        background: var(--gradient-accent);
+        -webkit-background-clip: text;
+        -webkit-text-fill-color: transparent;
+        background-clip: text;
+        margin-bottom: 0.5rem;
+    }
+    
+    .login-header p {
+        color: var(--primary-medium);
+        font-size: 1.1rem;
+    }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="login-container fade-in">
+    <div class="login-card">
+        <div class="login-header">
+            <h1><i class="fas fa-brain me-2"></i>AI Attendance</h1>
+            <p>Face Recognition System</p>
+        </div>
+        
+        <div class="card">
+            <div class="card-header">
+                <h4 class="mb-0 text-center">
+                    <i class="fas fa-sign-in-alt me-2"></i>Welcome Back
+                </h4>
+            </div>
+            <div class="card-body">
+                <form method="POST" action="{{ url_for('auth.login') }}">
+                    <div class="mb-4">
+                        <label for="username" class="form-label">
+                            <i class="fas fa-user me-1"></i>Username
+                        </label>
+                        <input type="text" class="form-control form-control-lg" id="username" name="username" required autofocus placeholder="Enter your username">
+                    </div>
+                    
+                    <div class="mb-4">
+                        <label for="password" class="form-label">
+                            <i class="fas fa-lock me-1"></i>Password
+                        </label>
+                        <input type="password" class="form-control form-control-lg" id="password" name="password" required placeholder="Enter your password">
+                    </div>
+                    
+                    <div class="d-grid mb-3">
+                        <button type="submit" class="btn btn-primary btn-lg">
+                            <i class="fas fa-sign-in-alt me-2"></i>Login
+                        </button>
+                    </div>
+                </form>
+                
+                <hr class="my-4">
+                
+                <div class="alert alert-info">
+                    <h6 class="alert-heading mb-3">
+                        <i class="fas fa-info-circle me-2"></i>Quick Access
+                    </h6>
+                    <div class="mb-2">
+                        <strong><i class="fas fa-chalkboard-teacher me-1"></i>Teacher:</strong> 
+                        <code>admin</code> / <code>admin123</code>
+                    </div>
+                    <div class="mb-0">
+                        <strong><i class="fas fa-user-graduate me-1"></i>Student:</strong> 
+                        <code>[student_name]</code> / <code>student123</code>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

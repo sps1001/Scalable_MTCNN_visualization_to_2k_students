@@ -1,0 +1,691 @@
+{% extends "base.html" %}
+
+{% block title %}Session: {{ session.name }}{% endblock %}
+
+{% block extra_css %}
+<style>
+    .face-thumbnail {
+        cursor: pointer;
+        transition: transform 0.2s, box-shadow 0.2s;
+        border: 2px solid #dee2e6;
+    }
+    .face-thumbnail:hover {
+        transform: scale(1.05);
+        box-shadow: 0 4px 8px rgba(0,0,0,0.2);
+        border-color: #007bff;
+    }
+    .face-thumbnail.selected {
+        border-color: #28a745;
+        border-width: 3px;
+    }
+    .annotated-image {
+        max-width: 100%;
+        height: auto;
+        border: 2px solid #dee2e6;
+        border-radius: 8px;
+        margin-bottom: 15px;
+    }
+    .session-image-container {
+        margin-bottom: 20px;
+        padding: 15px;
+        background: #f8f9fa;
+        border-radius: 8px;
+    }
+    .image-scroll {
+        max-height: 600px;
+        overflow-y: auto;
+    }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="row mb-4">
+    <div class="col-12">
+        <h2><i class="fas fa-calendar me-2"></i>{{ session.name }}</h2>
+        <p class="text-muted">{{ session.session_date }} | {{ session.description or 'No description' }}</p>
+        {% if session.is_submitted %}
+        <span class="badge bg-success">Submitted</span>
+        {% else %}
+        <span class="badge bg-warning">Pending Submission</span>
+        {% endif %}
+        <a href="{{ url_for('teacher.session_report', session_id=session.id) }}" class="btn btn-sm btn-outline-primary ms-2">
+            <i class="fas fa-download me-1"></i>Download Report
+        </a>
+    </div>
+</div>
+
+{% if session.is_submitted %}
+<div class="alert alert-info">
+    <i class="fas fa-info-circle me-2"></i>This session has been submitted. Attendance records are finalized.
+</div>
+{% endif %}
+
+<div class="row">
+    <!-- Multiple Images on Left Side -->
+    <div class="col-lg-5 mb-4">
+        <div class="card shadow">
+            <div class="card-header bg-info text-white">
+                <h5 class="mb-0"><i class="fas fa-images me-2"></i>Uploaded Images ({{ session_images|length }})</h5>
+            </div>
+            <div class="card-body image-scroll">
+                {% if session_images %}
+                    {% for session_image in session_images %}
+                    <div class="session-image-container">
+                        <h6 class="text-muted mb-2">Image {{ loop.index }}</h6>
+                        {% if session_image.annotated_image_path %}
+                            <img src="{{ url_for('static', filename='uploads/' + session_image.annotated_image_path) }}" 
+                                 class="annotated-image" 
+                                 alt="Annotated Image {{ loop.index }}"
+                                 onerror="this.onerror=null; this.src='{{ url_for('static', filename='uploads/' + session_image.image_path) }}';">
+                        {% else %}
+                            <img src="{{ url_for('static', filename='uploads/' + session_image.image_path) }}" 
+                                 class="annotated-image" 
+                                 alt="Image {{ loop.index }}">
+                        {% endif %}
+                        {% set image_faces = faces_by_image.get(session_image.id, []) %}
+                        <p class="text-muted small mb-0">
+                            <i class="fas fa-users me-1"></i>{{ image_faces|length }} face(s) detected
+                        </p>
+                    </div>
+                    {% endfor %}
+                {% else %}
+                    <p class="text-muted text-center">No images uploaded yet</p>
+                    {% if not session.is_submitted %}
+                    <div class="text-center">
+                        <a href="{{ url_for('teacher.upload_session_image', session_id=session.id) }}" class="btn btn-primary">
+                            <i class="fas fa-upload me-2"></i>Upload Images
+                        </a>
+                    </div>
+                    {% endif %}
+                {% endif %}
+            </div>
+        </div>
+    </div>
+    
+    <!-- Detected Faces with Auto-Predictions on Right Side -->
+    <div class="col-lg-7">
+        <div class="card shadow">
+            <div class="card-header bg-success text-white">
+                <h5 class="mb-0">
+                    <i class="fas fa-users me-2"></i>Detected Faces & Attendance
+                    <span class="badge bg-light text-dark ms-2">{{ all_faces|length }}</span>
+                </h5>
+            </div>
+            <div class="card-body">
+                {% if not session.is_submitted %}
+                <form id="attendanceForm">
+                    <input type="hidden" id="sessionId" value="{{ session.id }}">
+                    
+                    <div class="row" id="facesContainer">
+                        {% for face in all_faces %}
+                        {% set record = records.get(face.id) %}
+                        {% set top_preds = face.get_top_predictions() %}
+                        {% if record %}
+                            {% set current_student_id = record.student_id %}
+                        {% else %}
+                            {% set current_student_id = None %}
+                        {% endif %}
+                        
+                        <div class="col-md-6 col-lg-4 mb-4">
+                            <div class="card h-100">
+                                <div class="card-body text-center">
+                                    {% if face.image_path %}
+                                        {% if '\\' in face.image_path %}
+                                            {% set face_filename = face.image_path.split('\\')[-1] %}
+                                        {% elif '/' in face.image_path %}
+                                            {% set face_filename = face.image_path.split('/')[-1] %}
+                                        {% else %}
+                                            {% set face_filename = face.image_path %}
+                                        {% endif %}
+                                    {% else %}
+                                        {% set face_filename = '' %}
+                                    {% endif %}
+                                    {% if face_filename %}
+                                    <img src="{{ url_for('static', filename='faces/' + face_filename) }}" 
+                                         class="img-fluid rounded mb-2 face-thumbnail" 
+                                         alt="Face {{ face.face_id }}"
+                                         style="max-height: 120px; width: 100%; object-fit: cover;"
+                                         onerror="console.error('Failed to load face image: {{ face_filename }}'); this.style.border='2px solid red'; this.alt='Image not found: {{ face_filename }}';">
+                                    {% else %}
+                                    <div class="bg-light d-flex align-items-center justify-content-center" style="height: 120px; border: 2px dashed #ccc;">
+                                        <span class="text-muted">No image</span>
+                                    </div>
+                                    {% endif %}
+                                    
+                                    <div class="mb-2">
+                                        <label class="form-label small text-muted mb-1">Select Student</label>
+                                        <div class="searchable-select-wrapper">
+                                            <div class="custom-select-container" 
+                                                 id="custom-select-{{ face.id }}"
+                                                 {% if top_preds and top_preds|length > 0 and top_preds[0].confidence >= 0.4 %}
+                                                 {% set predicted_student_name = top_preds[0].name %}
+                                                 {% set predicted_student_obj = students|selectattr("name", "equalto", predicted_student_name)|first %}
+                                                 data-predicted-name="{{ top_preds[0].name }}"
+                                                 data-predicted-confidence="{{ top_preds[0].confidence }}"
+                                                 data-predicted-student-id="{{ predicted_student_obj.id if predicted_student_obj else '' }}"
+                                                 {% elif face.predicted_student and face.prediction_confidence and face.prediction_confidence >= 0.4 %}
+                                                 data-predicted-name="{{ face.predicted_student.name }}"
+                                                 data-predicted-confidence="{{ face.prediction_confidence }}"
+                                                 data-predicted-student-id="{{ face.predicted_student_id or '' }}"
+                                                 {% endif %}>
+                                                <div class="custom-select-display" id="display-{{ face.id }}">
+                                                    <span id="display-text-{{ face.id }}">-- Select Student --</span>
+                                                    <i class="fas fa-chevron-down" style="font-size: 0.7rem;"></i>
+                                                </div>
+                                                <div class="custom-select-dropdown">
+                                                    <input type="text" 
+                                                           class="custom-select-search" 
+                                                           placeholder="🔍 Type to search..."
+                                                           id="search-{{ face.id }}"
+                                                           autocomplete="off">
+                                                    <div class="custom-select-options" id="options-{{ face.id }}">
+                                                        {% for student in students %}
+                                                        <div class="custom-select-option" 
+                                                             data-value="{{ student.id }}"
+                                                             data-name="{{ student.name }}"
+                                                             data-name-lower="{{ student.name|lower }}">
+                                                            {{ student.name }}
+                                                        </div>
+                                                        {% endfor %}
+                                                    </div>
+                                                    <div class="no-results" id="no-results-{{ face.id }}">No students found</div>
+                                                </div>
+                                            </div>
+                                            <!-- Hidden native select for form submission -->
+                                            <select class="student-select-native student-select" 
+                                                    id="student-select-{{ face.id }}"
+                                                    data-face-id="{{ face.face_id }}"
+                                                    data-detected-face-id="{{ face.id }}"
+                                                    data-original-student-id="{{ face.predicted_student_id or '' }}">
+                                                <option value="">-- Select Student --</option>
+                                                {% for student in students %}
+                                                <option value="{{ student.id }}" 
+                                                        {% if current_student_id == student.id %}selected{% endif %}
+                                                        {% if face.predicted_student_id == student.id %}data-auto-selected="true"{% endif %}>
+                                                    {{ student.name }}
+                                                </option>
+                                                {% endfor %}
+                                            </select>
+                                        </div>
+                                    </div>
+                                    
+                                    {% if top_preds and top_preds|length > 0 %}
+                                    <div class="small mb-1">
+                                        <div class="text-success">
+                                            <i class="fas fa-robot me-1"></i>
+                                            <strong>AI Predicted:</strong> 
+                                            {{ top_preds[0].name }} 
+                                            ({{ "%.1f"|format(top_preds[0].confidence * 100) }}%)
+                                        </div>
+                                    </div>
+                                    {% elif face.predicted_student %}
+                                    <div class="small mb-1">
+                                        <div class="text-success">
+                                            <i class="fas fa-robot me-1"></i>
+                                            <strong>AI Predicted:</strong> 
+                                            {{ face.predicted_student.name }}
+                                            {% if face.prediction_confidence %}
+                                            ({{ "%.1f"|format(face.prediction_confidence * 100) }}%)
+                                            {% endif %}
+                                        </div>
+                                    </div>
+                                    {% elif face.is_unknown %}
+                                    <div class="small mb-1">
+                                        <span class="badge bg-warning">Unknown</span>
+                                    </div>
+                                    {% endif %}
+                                    
+                                    <div class="small text-muted">
+                                        <i class="fas fa-info-circle me-1"></i>
+                                        Detection: 100.0%
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                        {% endfor %}
+                    </div>
+                    
+                    {% if all_faces %}
+                    <div class="row mt-4">
+                        <div class="col-12">
+                            <div class="alert alert-warning">
+                                <i class="fas fa-exclamation-triangle me-2"></i>
+                                <strong>Note:</strong> All students will be marked as ABSENT initially. Only students selected above will be marked as PRESENT.
+                            </div>
+                            <div class="d-flex justify-content-between">
+                                <button type="button" class="btn btn-outline-secondary" onclick="clearAllSelections()">
+                                    <i class="fas fa-eraser me-2"></i>Clear All
+                                </button>
+                                <button type="button" class="btn btn-success btn-lg" onclick="submitAttendance()">
+                                    <i class="fas fa-check me-2"></i>Submit Attendance
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                    {% endif %}
+                </form>
+                {% else %}
+                <!-- Show submitted attendance -->
+                <div class="table-responsive">
+                    <table class="table table-hover">
+                        <thead>
+                            <tr>
+                                <th>Student</th>
+                                <th>Status</th>
+                                <th>Time</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for student in students %}
+                            {% set student_record = records_by_student.get(student.id) %}
+                            <tr>
+                                <td>{{ student.name }}</td>
+                                <td>
+                                    {% if student_record %}
+                                        {% if student_record.status == 'present' %}
+                                        <span class="badge bg-success">Present</span>
+                                        {% else %}
+                                        <span class="badge bg-danger">Absent</span>
+                                        {% endif %}
+                                    {% else %}
+                                    <span class="badge bg-secondary">Not Marked</span>
+                                    {% endif %}
+                                </td>
+                                <td>
+                                    {% if student_record %}
+                                    {{ student_record.marked_at.strftime('%H:%M:%S') }}
+                                    {% else %}
+                                    N/A
+                                    {% endif %}
+                                </td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Success Modal -->
+<div class="modal fade" id="successModal" tabindex="-1">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header bg-success text-white">
+                <h5 class="modal-title"><i class="fas fa-check-circle me-2"></i>Success</h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <p id="successMessage"></p>
+            </div>
+            <div class="modal-footer">
+                <a href="{{ url_for('teacher.sessions') }}" class="btn btn-primary">View All Sessions</a>
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal" onclick="location.reload();">Close</button>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+// Custom searchable dropdown functionality
+document.addEventListener('DOMContentLoaded', function() {
+    // Initialize all custom select dropdowns
+    const customSelects = document.querySelectorAll('.custom-select-container');
+    
+    customSelects.forEach(container => {
+        const faceId = container.id.replace('custom-select-', '');
+        const display = document.getElementById('display-' + faceId);
+        const displayText = document.getElementById('display-text-' + faceId);
+        const dropdown = container.querySelector('.custom-select-dropdown');
+        const searchInput = document.getElementById('search-' + faceId);
+        const optionsContainer = document.getElementById('options-' + faceId);
+        const options = Array.from(optionsContainer.querySelectorAll('.custom-select-option'));
+        const noResults = document.getElementById('no-results-' + faceId);
+        const nativeSelect = document.getElementById('student-select-' + faceId);
+        
+        let isOpen = false;
+        let selectedValue = nativeSelect.value;
+        let selectedText = '-- Select Student --';
+        
+        // Auto-select predicted student if confidence >= 40%
+        const predictedName = container.getAttribute('data-predicted-name');
+        const predictedConfidence = parseFloat(container.getAttribute('data-predicted-confidence') || '0');
+        const predictedStudentId = container.getAttribute('data-predicted-student-id');
+        
+        // ALWAYS auto-select if confidence >= 40% and no value is currently set
+        // This automates the process for the teacher - they only need to click submit
+        if (predictedName && predictedConfidence >= 0.4 && !selectedValue && predictedStudentId) {
+            // Find the student option by ID first (most reliable)
+            let predictedOption = options.find(opt => {
+                return opt.getAttribute('data-value') === predictedStudentId;
+            });
+            
+            // Fallback to name matching if ID not found
+            if (!predictedOption) {
+                predictedOption = options.find(opt => {
+                    return opt.getAttribute('data-name').toLowerCase() === predictedName.toLowerCase();
+                });
+            }
+            
+            if (predictedOption) {
+                const value = predictedOption.getAttribute('data-value');
+                const name = predictedOption.getAttribute('data-name');
+                
+                // Update selection immediately
+                options.forEach(opt => opt.classList.remove('selected'));
+                predictedOption.classList.add('selected');
+                
+                // Update display and native select
+                selectedValue = value;
+                selectedText = name;
+                displayText.textContent = selectedText;
+                nativeSelect.value = value;
+                
+                // Populate search box with predicted name
+                searchInput.value = name;
+                
+                // Trigger change event on native select
+                nativeSelect.dispatchEvent(new Event('change', { bubbles: true }));
+                
+                console.log(`✓ Auto-selected: ${name} (${(predictedConfidence * 100).toFixed(1)}% confidence)`);
+            } else {
+                console.warn(`Could not find student option for predicted name: ${predictedName} (ID: ${predictedStudentId})`);
+            }
+        } else if (predictedName && predictedConfidence >= 0.4 && !selectedValue) {
+            // If we have name but no ID, try to find by name only
+            const predictedOption = options.find(opt => {
+                return opt.getAttribute('data-name').toLowerCase() === predictedName.toLowerCase();
+            });
+            
+            if (predictedOption) {
+                const value = predictedOption.getAttribute('data-value');
+                const name = predictedOption.getAttribute('data-name');
+                
+                options.forEach(opt => opt.classList.remove('selected'));
+                predictedOption.classList.add('selected');
+                
+                selectedValue = value;
+                selectedText = name;
+                displayText.textContent = selectedText;
+                nativeSelect.value = value;
+                searchInput.value = name;
+                
+                nativeSelect.dispatchEvent(new Event('change', { bubbles: true }));
+                
+                console.log(`✓ Auto-selected by name: ${name} (${(predictedConfidence * 100).toFixed(1)}% confidence)`);
+            }
+        }
+        
+        // Update display with selected value (if already selected or after auto-selection)
+        if (selectedValue) {
+            const selectedOption = nativeSelect.options[nativeSelect.selectedIndex];
+            if (selectedOption && selectedOption.value) {
+                selectedText = selectedOption.textContent;
+                displayText.textContent = selectedText;
+                // Mark as selected in custom dropdown
+                options.forEach(opt => {
+                    if (opt.getAttribute('data-value') === selectedValue) {
+                        opt.classList.add('selected');
+                    }
+                });
+            }
+        }
+        
+        // Toggle dropdown
+        display.addEventListener('click', function(e) {
+            e.stopPropagation();
+            isOpen = !isOpen;
+            if (isOpen) {
+                dropdown.classList.add('show');
+                display.classList.add('open');
+                searchInput.focus();
+                // Scroll to selected option if exists
+                const selectedOpt = optionsContainer.querySelector('.custom-select-option.selected');
+                if (selectedOpt) {
+                    selectedOpt.scrollIntoView({ block: 'nearest' });
+                }
+            } else {
+                dropdown.classList.remove('show');
+                display.classList.remove('open');
+                searchInput.value = '';
+                filterOptions('');
+            }
+        });
+        
+        // Filter options based on search
+        let highlightedIndex = -1;
+        function filterOptions(searchTerm) {
+            const term = searchTerm.toLowerCase().trim();
+            let visibleCount = 0;
+            
+            options.forEach(option => {
+                const name = option.getAttribute('data-name-lower');
+                if (term === '' || name.includes(term)) {
+                    option.classList.remove('hidden');
+                    visibleCount++;
+                } else {
+                    option.classList.add('hidden');
+                }
+            });
+            
+            // Show/hide no results
+            if (noResults) {
+                if (visibleCount === 0 && term !== '') {
+                    noResults.classList.add('show');
+                } else {
+                    noResults.classList.remove('show');
+                }
+            }
+            
+            // Reset highlighted index when filtering
+            highlightedIndex = -1;
+        }
+        
+        // Search input handler
+        searchInput.addEventListener('input', function(e) {
+            filterOptions(e.target.value);
+        });
+        
+        // Option click handler
+        options.forEach(option => {
+            option.addEventListener('click', function() {
+                const value = this.getAttribute('data-value');
+                const name = this.getAttribute('data-name');
+                
+                // Update selection
+                options.forEach(opt => opt.classList.remove('selected'));
+                this.classList.add('selected');
+                
+                // Update display and native select
+                selectedValue = value;
+                selectedText = name;
+                displayText.textContent = selectedText;
+                nativeSelect.value = value;
+                
+                // Trigger change event on native select
+                nativeSelect.dispatchEvent(new Event('change', { bubbles: true }));
+                
+                // Close dropdown
+                isOpen = false;
+                dropdown.classList.remove('show');
+                display.classList.remove('open');
+                searchInput.value = '';
+                filterOptions('');
+            });
+        });
+        
+        // Close dropdown when clicking outside
+        document.addEventListener('click', function(e) {
+            if (!container.contains(e.target)) {
+                isOpen = false;
+                dropdown.classList.remove('show');
+                display.classList.remove('open');
+                searchInput.value = '';
+                filterOptions('');
+            }
+        });
+        
+        // Keyboard navigation
+        searchInput.addEventListener('keydown', function(e) {
+            const visibleOptions = options.filter(opt => !opt.classList.contains('hidden'));
+            
+            if (visibleOptions.length === 0) return;
+            
+            if (e.key === 'ArrowDown') {
+                e.preventDefault();
+                highlightedIndex = (highlightedIndex + 1) % visibleOptions.length;
+                visibleOptions.forEach(opt => opt.classList.remove('selected'));
+                visibleOptions[highlightedIndex].classList.add('selected');
+                visibleOptions[highlightedIndex].scrollIntoView({ block: 'nearest' });
+            } else if (e.key === 'ArrowUp') {
+                e.preventDefault();
+                highlightedIndex = highlightedIndex <= 0 ? visibleOptions.length - 1 : highlightedIndex - 1;
+                visibleOptions.forEach(opt => opt.classList.remove('selected'));
+                visibleOptions[highlightedIndex].classList.add('selected');
+                visibleOptions[highlightedIndex].scrollIntoView({ block: 'nearest' });
+            } else if (e.key === 'Enter') {
+                e.preventDefault();
+                if (highlightedIndex >= 0 && highlightedIndex < visibleOptions.length) {
+                    visibleOptions[highlightedIndex].click();
+                } else {
+                    // If no highlighted option, select first visible
+                    if (visibleOptions.length > 0) {
+                        visibleOptions[0].click();
+                    }
+                }
+            } else if (e.key === 'Escape') {
+                e.preventDefault();
+                isOpen = false;
+                dropdown.classList.remove('show');
+                display.classList.remove('open');
+                searchInput.value = '';
+                filterOptions('');
+            }
+        });
+    });
+    
+    // Run auto-selection for all faces after a short delay to ensure DOM is ready
+    setTimeout(function() {
+        const customSelects = document.querySelectorAll('.custom-select-container');
+        customSelects.forEach(container => {
+            const faceId = container.id.replace('custom-select-', '');
+            const predictedName = container.getAttribute('data-predicted-name');
+            const predictedConfidence = parseFloat(container.getAttribute('data-predicted-confidence') || '0');
+            const predictedStudentId = container.getAttribute('data-predicted-student-id');
+            const nativeSelect = document.getElementById('student-select-' + faceId);
+            
+            // Only auto-select if confidence >= 40% and no value is currently set
+            if (predictedName && predictedConfidence >= 0.4 && nativeSelect && !nativeSelect.value && predictedStudentId) {
+                // Set the value directly
+                nativeSelect.value = predictedStudentId;
+                
+                // Update the display
+                const displayText = document.getElementById('display-text-' + faceId);
+                if (displayText) {
+                    const selectedOption = nativeSelect.options[nativeSelect.selectedIndex];
+                    if (selectedOption) {
+                        displayText.textContent = selectedOption.textContent;
+                    }
+                }
+                
+                // Mark option as selected in custom dropdown
+                const optionsContainer = document.getElementById('options-' + faceId);
+                if (optionsContainer) {
+                    const options = optionsContainer.querySelectorAll('.custom-select-option');
+                    options.forEach(opt => opt.classList.remove('selected'));
+                    const selectedOption = optionsContainer.querySelector(`[data-value="${predictedStudentId}"]`);
+                    if (selectedOption) {
+                        selectedOption.classList.add('selected');
+                    }
+                }
+                
+                // Trigger change event
+                nativeSelect.dispatchEvent(new Event('change', { bubbles: true }));
+                
+                console.log(`✓ Auto-selected: ${predictedName} (${(predictedConfidence * 100).toFixed(1)}% confidence) for face ${faceId}`);
+            }
+        });
+    }, 100);
+});
+
+function clearAllSelections() {
+    document.querySelectorAll('select[data-face-id]').forEach(select => {
+        select.selectedIndex = 0;
+        // Update corresponding custom dropdown display
+        const faceId = select.id.replace('student-select-', '');
+        const displayText = document.getElementById('display-text-' + faceId);
+        if (displayText) {
+            displayText.textContent = '-- Select Student --';
+        }
+        // Remove selected class from options
+        const customSelect = document.getElementById('custom-select-' + faceId);
+        if (customSelect) {
+            customSelect.querySelectorAll('.custom-select-option').forEach(opt => {
+                opt.classList.remove('selected');
+            });
+        }
+    });
+}
+
+function submitAttendance() {
+    const selects = document.querySelectorAll('select[data-face-id]');
+    const attendanceData = {
+        attendance: {},
+        session_id: document.getElementById('sessionId').value
+    };
+    
+    let hasSelection = false;
+    selects.forEach(select => {
+        const faceId = select.getAttribute('data-face-id');
+        const detectedFaceId = select.getAttribute('data-detected-face-id');
+        const studentId = select.value;
+        const originalStudentId = select.getAttribute('data-original-student-id');
+        
+        if (studentId) {
+            attendanceData.attendance[faceId] = {
+                student_id: parseInt(studentId),
+                original_student_id: originalStudentId ? parseInt(originalStudentId) : null
+            };
+            hasSelection = true;
+        }
+    });
+    
+    if (!hasSelection) {
+        if (!confirm('No students selected. All students will be marked as ABSENT. Continue?')) {
+            return;
+        }
+    }
+    
+    const submitBtn = event.target;
+    submitBtn.disabled = true;
+    submitBtn.innerHTML = '<i class="fas fa-spinner fa-spin me-2"></i>Submitting...';
+    
+    fetch('{{ url_for("teacher.mark_attendance", session_id=session.id) }}', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify(attendanceData)
+    })
+    .then(response => response.json())
+    .then(data => {
+        if (data.success) {
+            document.getElementById('successMessage').textContent = data.message;
+            new bootstrap.Modal(document.getElementById('successModal')).show();
+        } else {
+            alert('Error: ' + data.message);
+            submitBtn.disabled = false;
+            submitBtn.innerHTML = '<i class="fas fa-check me-2"></i>Submit Attendance';
+        }
+    })
+    .catch(error => {
+        console.error('Error:', error);
+        alert('An error occurred while submitting attendance.');
+        submitBtn.disabled = false;
+        submitBtn.innerHTML = '<i class="fas fa-check me-2"></i>Submit Attendance';
+    });
+}
+</script>
+{% endblock %}

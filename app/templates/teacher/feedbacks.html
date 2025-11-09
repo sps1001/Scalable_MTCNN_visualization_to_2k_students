@@ -1,0 +1,235 @@
+{% extends "base.html" %}
+
+{% block title %}Student Feedbacks{% endblock %}
+
+{% block content %}
+<div class="row mb-4">
+    <div class="col-12">
+        <h2><i class="fas fa-comments me-2"></i>Student Feedbacks</h2>
+        <p class="text-muted">Review and respond to student feedback about attendance.</p>
+    </div>
+</div>
+
+<div class="row">
+    <div class="col-12">
+        <div class="card shadow">
+            <div class="card-header bg-primary text-white">
+                <h5 class="mb-0"><i class="fas fa-list me-2"></i>All Feedbacks</h5>
+            </div>
+            <div class="card-body">
+                {% if feedbacks %}
+                <div class="table-responsive">
+                    <table class="table table-hover">
+                        <thead>
+                            <tr>
+                                <th>Student</th>
+                                <th>Session</th>
+                                <th>Message</th>
+                                <th>Status</th>
+                                <th>Date</th>
+                                <th>Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for feedback in feedbacks %}
+                            <tr>
+                                <td><strong>{{ feedback.student.name }}</strong></td>
+                                <td>
+                                    <strong>{{ feedback.session.name }}</strong><br>
+                                    <small class="text-muted">{{ feedback.session.session_date.strftime('%Y-%m-%d') }}</small>
+                                </td>
+                                <td>
+                                    <div style="max-width: 300px; word-wrap: break-word;">
+                                        <p class="mb-0">{{ feedback.message[:100] }}{% if feedback.message|length > 100 %}...{% endif %}</p>
+                                    </div>
+                                </td>
+                                <td>
+                                    {% if feedback.status == 'pending' %}
+                                    <span class="badge bg-warning">Pending</span>
+                                    {% elif feedback.status == 'approved' %}
+                                    <span class="badge bg-success">Approved</span>
+                                    {% elif feedback.status == 'rejected' %}
+                                    <span class="badge bg-danger">Rejected</span>
+                                    {% endif %}
+                                </td>
+                                <td>{{ feedback.created_at.strftime('%Y-%m-%d %H:%M') }}</td>
+                                <td>
+                                    <button type="button" class="btn btn-sm btn-primary" 
+                                            data-bs-toggle="modal" 
+                                            data-bs-target="#feedbackModal{{ feedback.id }}">
+                                        <i class="fas fa-eye me-1"></i>View & Respond
+                                    </button>
+                                </td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+                {% else %}
+                <div class="alert alert-info">
+                    <i class="fas fa-info-circle me-2"></i>No feedbacks received yet.
+                </div>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Feedback Modals - Placed outside table for proper rendering -->
+{% for feedback in feedbacks %}
+<div class="modal fade" id="feedbackModal{{ feedback.id }}" tabindex="-1" aria-labelledby="feedbackModalLabel{{ feedback.id }}" aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-scrollable">
+        <div class="modal-content">
+            <div class="modal-header bg-primary text-white">
+                <h5 class="modal-title" id="feedbackModalLabel{{ feedback.id }}">
+                    <i class="fas fa-comment-dots me-2"></i>Feedback from {{ feedback.student.name }}
+                </h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body">
+                <div class="mb-4">
+                    <h6 class="text-muted mb-2"><i class="fas fa-info-circle me-1"></i>Session Information</h6>
+                    <p class="mb-1"><strong>Session:</strong> {{ feedback.session.name }}</p>
+                    <p class="mb-1"><strong>Date:</strong> {{ feedback.session.session_date.strftime('%B %d, %Y') }}</p>
+                    <p class="mb-0"><strong>Submitted:</strong> {{ feedback.created_at.strftime('%Y-%m-%d at %H:%M:%S') }}</p>
+                </div>
+                
+                <div class="mb-4">
+                    <h6 class="text-muted mb-2"><i class="fas fa-user-graduate me-1"></i>Student Message</h6>
+                    <div class="p-3 bg-light rounded border" style="white-space: pre-wrap; word-wrap: break-word;">{{ feedback.message }}</div>
+                </div>
+                
+                {% if feedback.instructor_response %}
+                <div class="mb-4">
+                    <h6 class="text-muted mb-2"><i class="fas fa-reply me-1"></i>Your Previous Response</h6>
+                    <div class="p-3 bg-info text-white rounded" style="white-space: pre-wrap; word-wrap: break-word;">{{ feedback.instructor_response }}</div>
+                    <small class="text-muted">Response date: {{ feedback.responded_at.strftime('%Y-%m-%d %H:%M:%S') if feedback.responded_at else 'N/A' }}</small>
+                </div>
+                {% endif %}
+                
+                {% if feedback.status == 'pending' %}
+                <hr>
+                <h6 class="mb-3"><i class="fas fa-edit me-1"></i>Respond to Feedback</h6>
+                <form id="responseForm{{ feedback.id }}">
+                    <input type="hidden" id="feedbackId{{ feedback.id }}" value="{{ feedback.id }}">
+                    <div class="mb-3">
+                        <label for="response{{ feedback.id }}" class="form-label"><strong>Your Response to Student</strong></label>
+                        <textarea class="form-control" id="response{{ feedback.id }}" 
+                                  rows="4" 
+                                  placeholder="Enter your response to the student. Explain your decision clearly..."></textarea>
+                        <small class="form-text text-muted">This message will be visible to the student.</small>
+                    </div>
+                    <div class="mb-3">
+                        <div class="form-check">
+                            <input class="form-check-input" type="checkbox" 
+                                   id="updateAttendance{{ feedback.id }}" 
+                                   checked>
+                            <label class="form-check-label" for="updateAttendance{{ feedback.id }}">
+                                <strong>Update attendance to "Present" if approved</strong>
+                                <br><small class="text-muted">If checked, the student's attendance will be automatically changed from Absent to Present when you approve.</small>
+                            </label>
+                        </div>
+                    </div>
+                    <div class="d-flex gap-2 justify-content-end">
+                        <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">
+                            <i class="fas fa-times me-1"></i>Cancel
+                        </button>
+                        <button type="button" class="btn btn-danger" 
+                                onclick="respondFeedback({{ feedback.id }}, 'rejected')">
+                            <i class="fas fa-times-circle me-1"></i>Reject
+                        </button>
+                        <button type="button" class="btn btn-success" 
+                                onclick="respondFeedback({{ feedback.id }}, 'approved')">
+                            <i class="fas fa-check-circle me-1"></i>Approve
+                        </button>
+                    </div>
+                </form>
+                {% else %}
+                <div class="alert alert-{% if feedback.status == 'approved' %}success{% else %}danger{% endif %}">
+                    <i class="fas fa-{% if feedback.status == 'approved' %}check-circle{% else %}times-circle{% endif %} me-2"></i>
+                    <strong>This feedback has already been {{ feedback.status|upper }}.</strong>
+                    {% if feedback.responded_at %}
+                    <br><small>Response date: {{ feedback.responded_at.strftime('%Y-%m-%d %H:%M:%S') }}</small>
+                    {% endif %}
+                </div>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+</div>
+{% endfor %}
+{% endblock %}
+
+{% block scripts %}
+<script>
+function respondFeedback(feedbackId, status) {
+    const responseElement = document.getElementById('response' + feedbackId);
+    const response = responseElement ? responseElement.value.trim() : '';
+    const updateAttendanceElement = document.getElementById('updateAttendance' + feedbackId);
+    const updateAttendance = updateAttendanceElement ? updateAttendanceElement.checked : false;
+    
+    // Validate response for rejections
+    if (status === 'rejected' && !response) {
+        if (!confirm('You are rejecting this feedback without a response. The student will not see any explanation. Continue?')) {
+            return;
+        }
+    }
+    
+    // Show loading state
+    const buttons = document.querySelectorAll(`#feedbackModal${feedbackId} button[onclick*="respondFeedback"]`);
+    buttons.forEach(btn => {
+        btn.disabled = true;
+        btn.innerHTML = '<i class="fas fa-spinner fa-spin me-1"></i>Processing...';
+    });
+    
+    fetch(`/teacher/feedbacks/${feedbackId}/respond`, {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({
+            status: status,
+            response: response,
+            update_attendance: updateAttendance
+        })
+    })
+    .then(response => response.json())
+    .then(data => {
+        if (data.success) {
+            // Close modal first
+            const modal = bootstrap.Modal.getInstance(document.getElementById('feedbackModal' + feedbackId));
+            if (modal) {
+                modal.hide();
+            }
+            // Show success message
+            alert('✓ ' + data.message);
+            // Reload page to show updated status
+            location.reload();
+        } else {
+            alert('✗ Error: ' + data.message);
+            // Re-enable buttons
+            buttons.forEach(btn => {
+                btn.disabled = false;
+                if (btn.classList.contains('btn-success')) {
+                    btn.innerHTML = '<i class="fas fa-check-circle me-1"></i>Approve';
+                } else if (btn.classList.contains('btn-danger')) {
+                    btn.innerHTML = '<i class="fas fa-times-circle me-1"></i>Reject';
+                }
+            });
+        }
+    })
+    .catch(error => {
+        console.error('Error:', error);
+        alert('✗ An error occurred while responding to feedback. Please try again.');
+        // Re-enable buttons
+        buttons.forEach(btn => {
+            btn.disabled = false;
+            if (btn.classList.contains('btn-success')) {
+                btn.innerHTML = '<i class="fas fa-check-circle me-1"></i>Approve';
+            } else if (btn.classList.contains('btn-danger')) {
+                btn.innerHTML = '<i class="fas fa-times-circle me-1"></i>Reject';
+            }
+        });
+    });
+}
+</script>
+{% endblock %}
+
